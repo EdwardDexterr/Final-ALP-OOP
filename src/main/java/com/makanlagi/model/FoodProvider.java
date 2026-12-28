@@ -36,3 +36,4 @@ public class FoodProvider extends User {
     public String getRoleLabel() {
         return "Provider (" + businessType + ")";
     }
+}

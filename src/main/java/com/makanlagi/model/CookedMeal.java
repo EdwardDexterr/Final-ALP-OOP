@@ -1,4 +1,4 @@
-package main.java.com.makanlagi.model;
+package com.makanlagi.model;
 
 import java.time.LocalDateTime;
 

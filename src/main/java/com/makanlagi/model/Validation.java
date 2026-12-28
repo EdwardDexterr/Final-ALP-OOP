@@ -12,7 +12,7 @@ final class Validation {
         return value.trim();
     }
 
-    static <T> T requireNonNull(T value, String fieldName) {
+    public static <T> T requireNonNull(T value, String fieldName) {
         if (value == null) {
             throw new IllegalArgumentException(fieldName + " must not be null");
         }
