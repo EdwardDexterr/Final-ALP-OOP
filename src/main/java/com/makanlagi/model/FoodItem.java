@@ -45,6 +45,7 @@ public abstract class FoodItem implements Perishable {
         attached = true;
     }
 
+    @Override
     public abstract double hoursUntilUnsafe(LocalDateTime now);
 
     protected double remainingHours(double maxSafeHours, LocalDateTime now) {
