@@ -1,9 +1,24 @@
 package com.makanlagi.ui;
 
-import javafx.animation.KeyFrame;
-import javafx.animation.Timeline;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import com.makanlagi.model.BakeryItem;
+import com.makanlagi.model.CookedMeal;
+import com.makanlagi.model.Donation;
+import com.makanlagi.model.DonationBoard;
+import com.makanlagi.model.DonationBundle;
+import com.makanlagi.model.FoodItem;
+import com.makanlagi.model.FoodProvider;
+import com.makanlagi.model.FreshProduce;
+import com.makanlagi.model.PickupRequest;
+import com.makanlagi.model.Recipient;
+import com.makanlagi.model.Volunteer;
+
 import javafx.application.Application;
 import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
@@ -14,278 +29,359 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
-import javafx.util.Duration;
-import com.makanlagi.model.BakeryItem;
-import com.makanlagi.model.CookedMeal;
-import com.makanlagi.model.Donation;
-import com.makanlagi.model.DonationBoard;
-import com.makanlagi.model.FoodItem;
-import com.makanlagi.model.FoodProvider;
-import com.makanlagi.model.FreshProduce;
-import com.makanlagi.model.PickupRequest;
-import com.makanlagi.model.Recipient;
-import com.makanlagi.model.Volunteer;
-
-import java.time.LocalDateTime;
 
 public class MakanLagiApp extends Application {
-    private static DonationBoard sharedBoard;
-    private DonationBoard board;
-    private int itemCounter = 10;
 
-    private final ListView<String> urgencyListView = new ListView<>();
-    private final ListView<String> queueListView = new ListView<>();
-    private final ListView<String> historyListView = new ListView<>();
-    private final Label reportLabel = new Label();
+    private static DonationBoard board = new DonationBoard();
 
-    public static void setBoard(DonationBoard board) {
-        sharedBoard = board;
-    }
+    public static void setBoard(DonationBoard sharedBoard) {
+    board = (sharedBoard != null) ? sharedBoard : new DonationBoard();
+}
+
+    private final ObservableList<FoodProvider> providerItems = FXCollections.observableArrayList();
+    private final ObservableList<Recipient> recipientItems = FXCollections.observableArrayList();
+    private final ObservableList<Volunteer> volunteerItems = FXCollections.observableArrayList();
+    private final ObservableList<Donation> donationItems = FXCollections.observableArrayList();
+    private final ObservableList<PickupRequest> requestItems = FXCollections.observableArrayList();
+    private final ObservableList<PickupRequest> historyItems = FXCollections.observableArrayList();
+
+    private Label statusLabel = new Label("Ready");
+    private Label rescuedLabel = new Label("Total Portions Rescued: 0");
+    private Label latestPickupLabel = new Label("Latest Completed: None");
 
     @Override
     public void start(Stage stage) {
-        this.board = sharedBoard != null ? sharedBoard : new DonationBoard();
+        TabPane tabs = new TabPane(
+                buildUsersTab(),
+                buildDonationsTab(),
+                buildPickupsTab(),
+                buildHistoryTab()
+        );
+        tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
-        TabPane tabs = new TabPane();
-        tabs.getTabs().add(buildDonationsTab());
-        tabs.getTabs().add(buildQueueTab());
-        tabs.getTabs().add(buildReportTab());
+        HBox summaryBar = new HBox(20, rescuedLabel, latestPickupLabel, statusLabel);
+        summaryBar.setPadding(new Insets(8, 12, 8, 12));
 
         BorderPane root = new BorderPane();
-        Label header = new Label("MakanLagi — Surplus Food Rescue");
-        header.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: white;");
-        HBox topBar = new HBox(header);
-        topBar.setPadding(new Insets(14, 20, 14, 20));
-        topBar.setStyle("-fx-background-color: #00aa13;");
-
-        root.setTop(topBar);
         root.setCenter(tabs);
+        root.setBottom(summaryBar);
 
         refreshAll();
 
-        Timeline autoRefresh = new Timeline(new KeyFrame(Duration.seconds(30), e -> {
-            board.expireOverdueDonations();
-            refreshAll();
-        }));
-        autoRefresh.setCycleCount(Timeline.INDEFINITE);
-        autoRefresh.play();
-
-        Scene scene = new Scene(root, 960, 620);
-        stage.setTitle("MakanLagi — Surplus Food Rescue");
-        stage.setScene(scene);
+        stage.setTitle("MakanLagi — Donation Board");
+        stage.setScene(new Scene(root, 960, 620));
         stage.show();
     }
 
-    private Tab buildDonationsTab() {
-        Tab tab = new Tab("Donations & Post");
-        tab.setClosable(false);
+    // 2. Users & Volunteers Tab
+    private Tab buildUsersTab() {
+        TextField idField = new TextField();
+        idField.setPromptText("ID (e.g. P-1, R-1, V-1)");
+        TextField nameField = new TextField();
+        nameField.setPromptText("Name");
+        TextField contactField = new TextField();
+        contactField.setPromptText("Contact");
+        TextField extra1Field = new TextField();
+        extra1Field.setPromptText("Type / Org (Provider/Recipient)");
+        TextField extra2Field = new TextField();
+        extra2Field.setPromptText("Address (Provider/Recipient)");
+
+        Button addProviderBtn = new Button("Register Provider");
+        Button addRecipientBtn = new Button("Register Recipient");
+        Button addVolunteerBtn = new Button("Register Volunteer");
+
+        addProviderBtn.setOnAction(e -> runSafe(() -> {
+            board.registerProvider(new FoodProvider(
+                    idField.getText(), nameField.getText(), contactField.getText(),
+                    extra1Field.getText(), extra2Field.getText()));
+            clearFields(idField, nameField, contactField, extra1Field, extra2Field);
+            refreshAll();
+        }));
+
+        addRecipientBtn.setOnAction(e -> runSafe(() -> {
+            board.registerRecipient(new Recipient(
+                    idField.getText(), nameField.getText(), contactField.getText(),
+                    extra1Field.getText(), extra2Field.getText()));
+            clearFields(idField, nameField, contactField, extra1Field, extra2Field);
+            refreshAll();
+        }));
+
+        addVolunteerBtn.setOnAction(e -> runSafe(() -> {
+            board.registerVolunteer(new Volunteer(
+                    idField.getText(), nameField.getText(), contactField.getText()));
+            clearFields(idField, nameField, contactField, extra1Field, extra2Field);
+            refreshAll();
+        }));
 
         GridPane form = new GridPane();
-        form.setHgap(10);
-        form.setVgap(10);
-        form.setPadding(new Insets(12));
+        form.setHgap(8);
+        form.setVgap(8);
+        form.setPadding(new Insets(10));
+        form.addRow(0, new Label("ID:"), idField, new Label("Name:"), nameField, new Label("Contact:"), contactField);
+        form.addRow(1, new Label("Type/Org:"), extra1Field, new Label("Address:"), extra2Field);
 
-        ComboBox<FoodProvider> providerBox = new ComboBox<>(FXCollections.observableArrayList(board.getProviders()));
-        if (!board.getProviders().isEmpty()) {
-            providerBox.getSelectionModel().selectFirst();
-        }
+        HBox actions = new HBox(8, addProviderBtn, addRecipientBtn, addVolunteerBtn);
+        actions.setPadding(new Insets(0, 10, 10, 10));
+
+        ListView<FoodProvider> providersView = new ListView<>(providerItems);
+        ListView<Recipient> recipientsView = new ListView<>(recipientItems);
+        ListView<Volunteer> volunteersView = new ListView<>(volunteerItems);
+
+        HBox lists = new HBox(10,
+                new VBox(4, new Label("Providers"), providersView),
+                new VBox(4, new Label("Recipients"), recipientsView),
+                new VBox(4, new Label("Volunteers (shows availability)"), volunteersView)
+        );
+        lists.setPadding(new Insets(10));
+
+        VBox content = new VBox(8, form, actions, lists);
+        return new Tab("Users & Volunteers", content);
+    }
+
+    // 3. Donations Tab
+    private Tab buildDonationsTab() {
+        ComboBox<FoodProvider> providerBox = new ComboBox<>(providerItems);
+        providerBox.setPromptText("Select Provider");
+
         TextField titleField = new TextField();
-        titleField.setPromptText("e.g. Lunch Surplus");
+        titleField.setPromptText("Donation Title");
         TextField notesField = new TextField();
-        notesField.setPromptText("Optional pickup notes");
+        notesField.setPromptText("Pickup Notes");
 
-        ComboBox<String> typeBox = new ComboBox<>(FXCollections.observableArrayList("CookedMeal", "BakeryItem", "FreshProduce"));
-        typeBox.setValue("CookedMeal");
+        ComboBox<String> foodTypeBox = new ComboBox<>(FXCollections.observableArrayList(
+                "BakeryItem", "CookedMeal", "FreshProduce"
+        ));
+        foodTypeBox.getSelectionModel().selectFirst();
+
+        TextField itemIdField = new TextField("I-1");
         TextField itemNameField = new TextField();
-        itemNameField.setPromptText("e.g. Ayam Geprek");
-        TextField portionsField = new TextField();
-        portionsField.setPromptText("e.g. 8");
-        CheckBox specialFlag = new CheckBox("Refrigerated / Cream / Cut");
+        itemNameField.setPromptText("Item Name");
+        TextField portionsField = new TextField("10");
+        CheckBox flagBox = new CheckBox("Cream / Refrigerated / Cut");
 
         Button postBtn = new Button("Post Donation");
-        postBtn.setStyle("-fx-background-color: #00aa13; -fx-text-fill: white; -fx-font-weight: bold;");
+        Button urgencyBtn = new Button("Sort by Urgency");
+        Button expireBtn = new Button("Expire Overdue");
+        Button allBtn = new Button("Show All");
+        TextField thresholdField = new TextField("4.0");
+        thresholdField.setPrefWidth(60);
+        Button nearUnsafeBtn = new Button("Near Unsafe (hrs)");
 
-        form.addRow(0, new Label("Provider:"), providerBox);
-        form.addRow(1, new Label("Donation Title:"), titleField);
-        form.addRow(2, new Label("Pickup Notes:"), notesField);
-        form.addRow(3, new Label("Food Type:"), typeBox);
-        form.addRow(4, new Label("Item Name:"), itemNameField);
-        form.addRow(5, new Label("Portions:"), portionsField);
-        form.addRow(6, new Label("Condition:"), specialFlag);
-        form.add(postBtn, 1, 7);
+        ListView<Donation> donationsView = new ListView<>(donationItems);
 
-        postBtn.setOnAction(e -> {
-            try {
-                FoodProvider provider = providerBox.getValue();
-                int portions = Integer.parseInt(portionsField.getText().trim());
-                String itemId = "F-" + (++itemCounter);
-                LocalDateTime now = LocalDateTime.now();
-                FoodItem item;
-                String type = typeBox.getValue();
-                if ("BakeryItem".equals(type)) {
-                    item = new BakeryItem(itemId, itemNameField.getText(), portions, now, specialFlag.isSelected());
-                } else if ("FreshProduce".equals(type)) {
-                    item = new FreshProduce(itemId, itemNameField.getText(), portions, now, specialFlag.isSelected());
-                } else {
-                    item = new CookedMeal(itemId, itemNameField.getText(), portions, now, specialFlag.isSelected());
-                }
-                Donation donation = new Donation(board.nextDonationId(), titleField.getText(), provider, notesField.getText());
-                donation.addFoodItem(item);
-                board.postDonation(donation);
-
-                showInfo("Thank You!", "Thank you for donating! Your surplus food helps fight hunger and reduce waste.");
-                titleField.clear();
-                notesField.clear();
-                itemNameField.clear();
-                portionsField.clear();
-                specialFlag.setSelected(false);
-                refreshAll();
-            } catch (NumberFormatException ex) {
-                showError("Portions must be a valid whole number.");
-            } catch (IllegalArgumentException | IllegalStateException ex) {
-                showError(ex.getMessage());
+        postBtn.setOnAction(e -> runSafe(() -> {
+            FoodProvider provider = providerBox.getValue();
+            if (provider == null) {
+                throw new IllegalArgumentException("Please select a provider first.");
             }
-        });
+            String donationId = board.nextDonationId();
+            Donation donation = new Donation(donationId, titleField.getText(), provider, notesField.getText());
 
-        VBox right = new VBox(8, new Label("Active Donations (Sorted by Urgency):"), urgencyListView);
-        right.setPadding(new Insets(12));
-        VBox.setVgrow(urgencyListView, Priority.ALWAYS);
+            int portions = Integer.parseInt(portionsField.getText().trim());
+            boolean flag = flagBox.isSelected();
+            LocalDateTime now = LocalDateTime.now();
 
-        HBox layout = new HBox(16, form, right);
-        HBox.setHgrow(right, Priority.ALWAYS);
-        tab.setContent(layout);
-        return tab;
-    }
-
-    private Tab buildQueueTab() {
-        Tab tab = new Tab("Pickup Queue");
-        tab.setClosable(false);
-
-        TextField donationIdField = new TextField();
-        donationIdField.setPromptText("e.g. D-001");
-        ComboBox<Recipient> recipientBox = new ComboBox<>(FXCollections.observableArrayList(board.getRecipients()));
-        if (!board.getRecipients().isEmpty()) {
-            recipientBox.getSelectionModel().selectFirst();
-        }
-        Button requestBtn = new Button("Submit Pickup Request");
-
-        ComboBox<Volunteer> volunteerBox = new ComboBox<>(FXCollections.observableArrayList(board.getVolunteers()));
-        if (!board.getVolunteers().isEmpty()) {
-            volunteerBox.getSelectionModel().selectFirst();
-        }
-        Button assignBtn = new Button("Assign Next Queued Request");
-
-        TextField completeReqIdField = new TextField();
-        completeReqIdField.setPromptText("e.g. Q-001");
-        Button completeBtn = new Button("Mark Request Picked Up");
-
-        requestBtn.setOnAction(e -> {
-            try {
-                Recipient rec = recipientBox.getValue();
-                if (rec == null) {
-                    throw new IllegalArgumentException("Please select a recipient.");
-                }
-                board.submitPickupRequest(board.nextRequestId(), donationIdField.getText(), rec.getUserId());
-                donationIdField.clear();
-                refreshAll();
-            } catch (IllegalArgumentException | IllegalStateException ex) {
-                showError(ex.getMessage());
+            FoodItem item;
+            switch (foodTypeBox.getValue()) {
+                case "CookedMeal":
+                    item = new CookedMeal(itemIdField.getText(), itemNameField.getText(), portions, now, flag);
+                    break;
+                case "FreshProduce":
+                    item = new FreshProduce(itemIdField.getText(), itemNameField.getText(), portions, now, flag);
+                    break;
+                default:
+                    item = new BakeryItem(itemIdField.getText(), itemNameField.getText(), portions, now, flag);
+                    break;
             }
-        });
 
-        assignBtn.setOnAction(e -> {
-            try {
-                Volunteer vol = volunteerBox.getValue();
-                if (vol == null) {
-                    throw new IllegalArgumentException("Please select a volunteer.");
-                }
-                board.assignNextRequest(vol.getUserId());
-                refreshAll();
-            } catch (IllegalArgumentException | IllegalStateException ex) {
-                showError(ex.getMessage());
-            }
-        });
+            // Optional bundle example if you want grouped items later
+            DonationBundle bundle = new DonationBundle("B-" + donationId, "Starter Bundle");
+            bundle.addItem(item);
+            donation.addBundle(bundle);
 
-        completeBtn.setOnAction(e -> {
-            try {
-                board.markRequestPickedUp(completeReqIdField.getText());
-                completeReqIdField.clear();
-                refreshAll();
-            } catch (IllegalArgumentException | IllegalStateException ex) {
-                showError(ex.getMessage());
-            }
-        });
-
-        HBox reqRow = new HBox(10, new Label("Donation ID:"), donationIdField, new Label("Recipient:"), recipientBox, requestBtn);
-        HBox assignRow = new HBox(10, new Label("Volunteer:"), volunteerBox, assignBtn);
-        HBox completeRow = new HBox(10, new Label("Request ID:"), completeReqIdField, completeBtn);
-
-        VBox content = new VBox(12, reqRow, assignRow, completeRow, new Label("All Pickup Requests:"), queueListView);
-        content.setPadding(new Insets(12));
-        VBox.setVgrow(queueListView, Priority.ALWAYS);
-        tab.setContent(content);
-        return tab;
-    }
-
-    private Tab buildReportTab() {
-        Tab tab = new Tab("History & Report");
-        tab.setClosable(false);
-
-        reportLabel.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        Button refreshBtn = new Button("Refresh Now");
-        refreshBtn.setOnAction(e -> {
-            board.expireOverdueDonations();
+            board.postDonation(donation);
+            clearFields(titleField, notesField, itemNameField);
             refreshAll();
+        }));
+
+        urgencyBtn.setOnAction(e -> runSafe(() -> {
+            List<Donation> sorted = board.getDonationsSortedByUrgency();
+            donationItems.setAll(sorted);
+            statusLabel.setText("Sorted active donations by urgency.");
+        }));
+
+        expireBtn.setOnAction(e -> runSafe(() -> {
+            int count = board.expireOverdueDonations();
+            refreshAll();
+            statusLabel.setText("Expired " + count + " overdue donation(s).");
+        }));
+
+        allBtn.setOnAction(e -> runSafe(this::refreshAll));
+
+        nearUnsafeBtn.setOnAction(e -> runSafe(() -> {
+            double hrs = Double.parseDouble(thresholdField.getText().trim());
+            donationItems.setAll(board.getDonationsNearUnsafe(hrs));
+            statusLabel.setText("Showing donations <= " + hrs + "h until unsafe.");
+        }));
+
+        GridPane form = new GridPane();
+        form.setHgap(8);
+        form.setVgap(8);
+        form.setPadding(new Insets(10));
+        form.addRow(0, new Label("Provider:"), providerBox, new Label("Title:"), titleField, new Label("Notes:"), notesField);
+        form.addRow(1, new Label("Type:"), foodTypeBox, new Label("Item ID:"), itemIdField, new Label("Item:"), itemNameField);
+        form.addRow(2, new Label("Portions:"), portionsField, flagBox, postBtn);
+
+        HBox toolbar = new HBox(8, allBtn, urgencyBtn, expireBtn, thresholdField, nearUnsafeBtn);
+        toolbar.setPadding(new Insets(0, 10, 8, 10));
+
+        VBox content = new VBox(8, form, toolbar, donationsView);
+        content.setPadding(new Insets(6));
+        return new Tab("Donations", content);
+    }
+
+    // 4. Pickup Queue Tab
+    private Tab buildPickupsTab() {
+        ComboBox<Donation> donationBox = new ComboBox<>(donationItems);
+        donationBox.setPromptText("Select Donation");
+        ComboBox<Recipient> recipientBox = new ComboBox<>(recipientItems);
+        recipientBox.setPromptText("Select Recipient");
+        ComboBox<Volunteer> volunteerBox = new ComboBox<>(volunteerItems);
+        volunteerBox.setPromptText("Select Volunteer");
+        TextField requestIdField = new TextField();
+        requestIdField.setPromptText("Request ID (optional, auto if blank)");
+
+        Button submitBtn = new Button("Submit Request");
+        Button peekBtn = new Button("Peek Next");
+        Button cancelBtn = new Button("Cancel Selected");
+        Button assignBtn = new Button("Assign Next Volunteer");
+        Button completeBtn = new Button("Mark Picked Up");
+        Button undoBtn = new Button("Undo Latest Pickup");
+
+        ListView<PickupRequest> requestsView = new ListView<>(requestItems);
+
+        submitBtn.setOnAction(e -> runSafe(() -> {
+            Donation d = donationBox.getValue();
+            Recipient r = recipientBox.getValue();
+            if (d == null || r == null) {
+                throw new IllegalArgumentException("Select both a donation and a recipient.");
+            }
+            String reqId = requestIdField.getText().isBlank() ? board.nextRequestId() : requestIdField.getText().trim();
+            board.submitPickupRequest(reqId, d.getDonationId(), r.getUserId());
+            requestIdField.clear();
+            refreshAll();
+        }));
+
+        peekBtn.setOnAction(e -> runSafe(() -> {
+            Optional<PickupRequest> next = board.peekNextRequest();
+            statusLabel.setText(next.map(req -> "Next in queue: " + req).orElse("Queue is empty."));
+        }));
+
+        cancelBtn.setOnAction(e -> runSafe(() -> {
+            PickupRequest selected = requestsView.getSelectionModel().getSelectedItem();
+            if (selected == null) {
+                throw new IllegalArgumentException("Select a request to cancel.");
+            }
+            board.cancelRequest(selected.getRequestId());
+            refreshAll();
+        }));
+
+        assignBtn.setOnAction(e -> runSafe(() -> {
+            Volunteer v = volunteerBox.getValue();
+            if (v == null) {
+                throw new IllegalArgumentException("Select a volunteer.");
+            }
+            PickupRequest assigned = board.assignNextRequest(v.getUserId());
+            refreshAll();
+            statusLabel.setText("Assigned: " + assigned);
+        }));
+
+        completeBtn.setOnAction(e -> runSafe(() -> {
+            PickupRequest selected = requestsView.getSelectionModel().getSelectedItem();
+            if (selected == null) {
+                throw new IllegalArgumentException("Select a request to mark picked up.");
+            }
+            board.markRequestPickedUp(selected.getRequestId());
+            refreshAll();
+        }));
+
+        undoBtn.setOnAction(e -> runSafe(() -> {
+            PickupRequest undone = board.undoLatestPickup();
+            refreshAll();
+            statusLabel.setText("Undid pickup (history pop only): " + undone);
+        }));
+
+        GridPane form = new GridPane();
+        form.setHgap(8);
+        form.setVgap(8);
+        form.setPadding(new Insets(10));
+        form.addRow(0, new Label("Donation:"), donationBox, new Label("Recipient:"), recipientBox, new Label("Req ID:"), requestIdField);
+        form.addRow(1, new Label("Volunteer:"), volunteerBox, submitBtn, peekBtn);
+
+        HBox actions = new HBox(8, cancelBtn, assignBtn, completeBtn, undoBtn);
+        actions.setPadding(new Insets(0, 10, 8, 10));
+
+        VBox content = new VBox(8, form, actions, requestsView);
+        content.setPadding(new Insets(6));
+        return new Tab("Pickups & Queue", content);
+    }
+
+    // 5. History Tab
+    private Tab buildHistoryTab() {
+        ListView<PickupRequest> historyView = new ListView<>(historyItems);
+        TextArea detailArea = new TextArea();
+        detailArea.setEditable(false);
+        detailArea.setPrefRowCount(4);
+
+        historyView.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
+            if (newVal != null) {
+                detailArea.setText(newVal.toString() + " | Status: " + newVal.getStatus().getLabel());
+            }
         });
 
-        VBox content = new VBox(12, reportLabel, refreshBtn, new Label("Recent Pickups (LIFO Stack — Most Recent First):"), historyListView);
-        content.setPadding(new Insets(12));
-        VBox.setVgrow(historyListView, Priority.ALWAYS);
-        tab.setContent(content);
-        return tab;
+        Button refreshBtn = new Button("Refresh History");
+        refreshBtn.setOnAction(e -> runSafe(this::refreshAll));
+
+        VBox content = new VBox(8, refreshBtn, historyView, detailArea);
+        content.setPadding(new Insets(10));
+        return new Tab("History", content);
     }
 
     private void refreshAll() {
-        urgencyListView.getItems().clear();
-        for (Donation d : board.getDonationsSortedByUrgency()) {
-            double hrs = d.getMinHoursUntilUnsafe();
-            String urgency = hrs <= 2.0 ? " [URGENT]" : "";
-            urgencyListView.getItems().add(String.format("%s | %.1f hrs left%s", d, hrs, urgency));
-        }
+        providerItems.setAll(board.getProviders());
+        recipientItems.setAll(board.getRecipients());
+        volunteerItems.setAll(board.getVolunteers());
+        donationItems.setAll(board.getAllDonations());
+        requestItems.setAll(board.getAllRequests());
+        historyItems.setAll(board.getPickupHistory());
 
-        queueListView.getItems().clear();
-        for (PickupRequest r : board.getAllRequests()) {
-            queueListView.getItems().add(r.toString());
-        }
-
-        historyListView.getItems().clear();
-        for (PickupRequest r : board.getPickupHistory()) {
-            historyListView.getItems().add(r.toString());
-        }
-
-        reportLabel.setText("Total Portions Rescued: " + board.getTotalPortionsRescued());
+        rescuedLabel.setText("Total Portions Rescued: " + board.getTotalPortionsRescued());
+        latestPickupLabel.setText("Latest Completed: " + board.getLatestCompletedPickup()
+                .map(PickupRequest::toString)
+                .orElse("None"));
     }
 
-    private void showInfo(String title, String message) {
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle(title);
-        alert.setHeaderText(null);
-        alert.setContentText(message);
-        alert.showAndWait();
+    private void runSafe(Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException ex) {
+            statusLabel.setText("Error: " + ex.getMessage());
+            Alert alert = new Alert(Alert.AlertType.WARNING, ex.getMessage());
+            alert.setHeaderText("Action rejected");
+            alert.showAndWait();
+        }
     }
 
-    private void showError(String message) {
-        Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.setTitle("Error");
-        alert.setHeaderText(null);
-        alert.setContentText(message);
-        alert.showAndWait();
+    private void clearFields(TextField... fields) {
+        for (TextField f : fields) {
+            f.clear();
+        }
     }
 }
