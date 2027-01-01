@@ -47,6 +47,15 @@ public class Main {
         d2.addBundle(outerBundle);
         board.postDonation(d2);
 
+        Donation d3 = new Donation(board.nextDonationId(), "Warm Chicken Soto Portions", p1, "Ask for Pak Budi");
+        d3.addFoodItem(new CookedMeal("F-04", "Soto Ayam", 8, now.minusMinutes(90), false));
+        board.postDonation(d3);
+
+        Donation d4 = new Donation(board.nextDonationId(), "Chilled Bento & Salad Pack", p2, "Refrigerated display");
+        d4.addFoodItem(new CookedMeal("F-05", "Chicken Teriyaki Bento", 14, now.minusHours(3), true));
+        d4.addFoodItem(new FreshProduce("F-06", "Cut Fruit Cups", 10, now.minusMinutes(45), true));
+        board.postDonation(d4);
+
         MakanLagiApp.setBoard(board);
         Application.launch(MakanLagiApp.class, args);
     }
