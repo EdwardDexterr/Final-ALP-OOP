@@ -1,4 +1,4 @@
-package makanlagi.model;
+package com.makanlagi.model;
 
 public enum PickupStatus {
     PENDING("Pending"),

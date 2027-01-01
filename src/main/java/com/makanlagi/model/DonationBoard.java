@@ -1,4 +1,4 @@
-package makanlagi.model;
+package com.makanlagi.model;
 
 import java.time.LocalDateTime;
 import java.util.ArrayDeque;
@@ -247,6 +247,12 @@ public class DonationBoard {
     public Optional<PickupRequest> getLatestCompletedPickup() {
         return pickupHistory.peekLatest();
     }
+
+    public PickupRequest undoLatestPickup() {
+    PickupRequest popped = pickupHistory.popLatest();
+    allRequests.remove(popped);
+    return popped; 
+    } // so that popLatest() can be utilized
 
     private void refreshExpiry() {
         expireOverdueDonations(LocalDateTime.now());

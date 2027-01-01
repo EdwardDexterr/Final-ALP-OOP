@@ -1,4 +1,4 @@
-package makanlagi.model;
+package com.makanlagi.model;
 
 public class PickupRequest {
     private final String requestId;
